@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Web.UI;
 using System.Web.UI.WebControls;
 using SSMS.Masters.Helper;
 
@@ -30,14 +31,12 @@ namespace SSMS.Pages.Admin
         {
             try
             {
-                gvOtherSevas.DataSource = bl.GetSevaList(
-                    SevaType,
-                    ddlFilterType.SelectedValue,
-                    txtFilterValue.Text);
+                gvOtherSevas.DataSource = bl.GetSevaListAdvanced(SevaType, GetAllFilters());
                 gvOtherSevas.DataBind();
             }
             catch (Exception ex)
             {
+                lblMessage.CssClass = "fw-bold text-danger";
                 lblMessage.Text = "❌ Error loading data: " + ex.Message;
             }
         }
@@ -144,96 +143,205 @@ namespace SSMS.Pages.Admin
         // ------------------------------------------------------------
         //  ADVANCED SEARCH
         // ------------------------------------------------------------
-        protected void btnAdvancedSearch_Click(object sender, EventArgs e)
+
+        private DataTable SyncFiltersFromGrid()
         {
-            pnlAdvancedSearch.Visible = true;
+            DataTable dt = CreateFilterTable();
 
-            DataTable dt;
-
-            // Always get previous rows from ViewState
-            if (ViewState["AdvancedFilters"] != null)
+            for (int i = 0; i < gvAdvancedFilters.Rows.Count; i++)
             {
-                dt = (DataTable)ViewState["AdvancedFilters"];
+                GridViewRow row = gvAdvancedFilters.Rows[i];
+                DropDownList ddlCondition = (DropDownList)row.FindControl("ddlCondition");
+                DropDownList ddlColumn = (DropDownList)row.FindControl("ddlColumn");
+                TextBox txtValue = (TextBox)row.FindControl("txtValue");
 
-                // update values typed by user
-                for (int i = 0; i < gvAdvancedFilters.Rows.Count; i++)
-                {
-                    DropDownList ddlCondition = (DropDownList)gvAdvancedFilters.Rows[i].FindControl("ddlCondition");
-                    DropDownList ddlColumn = (DropDownList)gvAdvancedFilters.Rows[i].FindControl("ddlColumn");
-                    TextBox txtValue = (TextBox)gvAdvancedFilters.Rows[i].FindControl("txtValue");
-
-                    dt.Rows[i]["Condition"] = ddlCondition.SelectedValue;
-                    dt.Rows[i]["Column"] = ddlColumn.SelectedValue;
-                    dt.Rows[i]["Value"] = txtValue.Text;
-                }
+                DataRow dr = dt.NewRow();
+                dr["Condition"] = (i == 0 || ddlCondition == null) ? "AND" : ddlCondition.SelectedValue;
+                dr["Column"] = ddlColumn != null ? ddlColumn.SelectedValue : "SerialNo";
+                dr["Value"] = txtValue != null ? txtValue.Text : "";
+                dt.Rows.Add(dr);
             }
-            else
-            {
-                dt = CreateFilterTable();
-            }
-
-            // Add new row
-            DataRow dr = dt.NewRow();
-            dr["Condition"] = "AND";
-            dr["Column"] = "SerialNo";
-            dr["Value"] = "";
-            dt.Rows.Add(dr);
 
             ViewState["AdvancedFilters"] = dt;
+            return dt;
+        }
 
+        private void BindFilterGrid(DataTable dt)
+        {
+            ViewState["AdvancedFilters"] = dt;
             gvAdvancedFilters.DataSource = dt;
             gvAdvancedFilters.DataBind();
         }
 
+        private DataRow NewFilterRow(DataTable dt, string defaultCondition = "AND")
+        {
+            DataRow dr = dt.NewRow();
+            dr["Condition"] = defaultCondition;
+            dr["Column"] = "SerialNo";
+            dr["Value"] = "";
+            return dr;
+        }
+
+        protected void btnAdvancedSearch_Click(object sender, EventArgs e)
+        {
+            pnlAdvancedSearch.Visible = true;
+
+            DataTable dt = SyncFiltersFromGrid();
+            if (dt.Rows.Count == 0)
+            {
+                dt.Rows.Add(NewFilterRow(dt, "AND"));
+                dt.Rows.Add(NewFilterRow(dt, "AND"));
+            }
+            else
+            {
+                dt.Rows.Add(NewFilterRow(dt, "AND"));
+            }
+
+            BindFilterGrid(dt);
+        }
+        protected void btnAddFilterRow_Click(object sender, EventArgs e)
+        {
+            pnlAdvancedSearch.Visible = true;
+            DataTable dt = SyncFiltersFromGrid();
+            dt.Rows.Add(NewFilterRow(dt, "AND"));
+            BindFilterGrid(dt);
+        }
+
+        private List<SevaFilterGC> GetAllFilters()
+        {
+            var filters = new List<SevaFilterGC>();
+
+            // 1. Normal Search at the top (if entered)
+            if (!string.IsNullOrWhiteSpace(txtFilterValue.Text) && !string.IsNullOrWhiteSpace(ddlFilterType.SelectedValue))
+            {
+                filters.Add(new SevaFilterGC
+                {
+                    Condition = "AND",
+                    Column = ddlFilterType.SelectedValue,
+                    Value = txtFilterValue.Text.Trim()
+                });
+            }
+
+            // 2. Advanced Search (if panel is visible)
+            if (pnlAdvancedSearch.Visible)
+            {
+                foreach (var f in ReadAdvancedFilters())
+                {
+                    if (!string.IsNullOrWhiteSpace(f.Value))
+                    {
+                        filters.Add(f);
+                    }
+                }
+            }
+
+            return filters;
+        }
+
         protected void btnApplyAdvancedSearch_Click(object sender, EventArgs e)
         {
-            try
+            pnlAdvancedSearch.Visible = true;
+            SyncFiltersFromGrid();
+
+            var filters = GetAllFilters();
+            if (filters.Count == 0)
             {
-                // Read filter rows from the UI into GC objects
-                var filters = new List<SevaFilterGC>();
+                lblMessage.CssClass = "fw-bold text-danger";
+                lblMessage.Text = "⚠ Please enter a value to search.";
+                return;
+            }
 
-                foreach (GridViewRow row in gvAdvancedFilters.Rows)
+            lblMessage.Text = "";
+            AdvancedActive = true;
+            gvOtherSevas.PageIndex = 0;
+            BindGrid();
+        }
+        
+
+        private List<SevaFilterGC> ReadAdvancedFilters()
+        {
+            var filters = new List<SevaFilterGC>();
+
+            for (int i = 0; i < gvAdvancedFilters.Rows.Count; i++)
+            {
+                GridViewRow row = gvAdvancedFilters.Rows[i];
+                DropDownList ddlCondition = (DropDownList)row.FindControl("ddlCondition");
+                DropDownList ddlColumn = (DropDownList)row.FindControl("ddlColumn");
+                TextBox txtValue = (TextBox)row.FindControl("txtValue");
+
+                if (ddlColumn != null && txtValue != null)
                 {
-                    DropDownList ddlCondition = (DropDownList)row.FindControl("ddlCondition");
-                    DropDownList ddlColumn = (DropDownList)row.FindControl("ddlColumn");
-                    TextBox txtValue = (TextBox)row.FindControl("txtValue");
-
                     filters.Add(new SevaFilterGC
                     {
-                        Condition = ddlCondition.SelectedValue,
+                        Condition = ddlCondition != null ? ddlCondition.SelectedValue : "AND",
                         Column = ddlColumn.SelectedValue,
                         Value = txtValue.Text
                     });
                 }
+            }
 
-                gvOtherSevas.DataSource = bl.GetSevaListAdvanced(SevaType, filters);
-                gvOtherSevas.DataBind();
-            }
-            catch (Exception ex)
-            {
-                lblMessage.Text = "❌ Error: " + ex.Message;
-            }
+            return filters;
         }
 
+        private bool AdvancedActive
+        {
+            get { return ViewState["AdvancedActive"] as bool? ?? false; }
+            set { ViewState["AdvancedActive"] = value; }
+        }
         protected void gvAdvancedFilters_RowDataBound(object sender, GridViewRowEventArgs e)
         {
-            if (e.Row.RowType == DataControlRowType.DataRow)
+            if (e.Row.RowType != DataControlRowType.DataRow) return;
+
+            DataRowView drv = e.Row.DataItem as DataRowView;
+            if (drv == null) return;
+
+            DropDownList ddlCondition = (DropDownList)e.Row.FindControl("ddlCondition");
+            DropDownList ddlColumn = (DropDownList)e.Row.FindControl("ddlColumn");
+            TextBox txtValue = (TextBox)e.Row.FindControl("txtValue");
+
+            if (ddlCondition != null)
             {
-                DataRowView drv = (DataRowView)e.Row.DataItem;
-
-                DropDownList ddlCondition = (DropDownList)e.Row.FindControl("ddlCondition");
-                DropDownList ddlColumn = (DropDownList)e.Row.FindControl("ddlColumn");
-                TextBox txtValue = (TextBox)e.Row.FindControl("txtValue");
-
-                if (drv != null)
+                ddlCondition.Visible = true;
+                if (drv["Condition"] != DBNull.Value && !string.IsNullOrEmpty(drv["Condition"].ToString()))
                 {
-                    ddlCondition.SelectedValue = drv["Condition"].ToString();
-                    ddlColumn.SelectedValue = drv["Column"].ToString();
-                    txtValue.Text = drv["Value"].ToString();
+                    ListItem c = ddlCondition.Items.FindByValue(drv["Condition"].ToString());
+                    if (c != null) ddlCondition.SelectedValue = c.Value;
                 }
             }
-        }
 
+            if (ddlColumn != null && drv["Column"] != DBNull.Value)
+            {
+                ListItem col = ddlColumn.Items.FindByValue(drv["Column"].ToString());
+                if (col != null) ddlColumn.SelectedValue = col.Value;
+            }
+
+            if (txtValue != null)
+            {
+                // Date column gets a date picker
+                txtValue.TextMode = (ddlColumn != null && ddlColumn.SelectedValue == "EntryDate")
+                    ? TextBoxMode.Date
+                    : TextBoxMode.SingleLine;
+                txtValue.Text = drv["Value"] != DBNull.Value ? drv["Value"].ToString() : "";
+            }
+        }
+        protected void gvAdvancedFilters_RowCommand(object sender, GridViewCommandEventArgs e)
+        {
+            if (e.CommandName != "RemoveFilter") return;
+
+            GridViewRow row = (GridViewRow)((Control)e.CommandSource).NamingContainer;
+
+            DataTable dt = SyncFiltersFromGrid();
+
+            if (row.RowIndex >= 0 && row.RowIndex < dt.Rows.Count)
+                dt.Rows.RemoveAt(row.RowIndex);
+
+            if (dt.Rows.Count == 0)
+            {
+                dt.Rows.Add(NewFilterRow(dt, "AND"));
+                dt.Rows.Add(NewFilterRow(dt, "AND"));
+            }
+
+            BindFilterGrid(dt);
+        }
         protected void btnClearAdvancedSearch_Click(object sender, EventArgs e)
         {
             ViewState["AdvancedFilters"] = null;

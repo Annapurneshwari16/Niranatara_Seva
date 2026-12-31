@@ -55,15 +55,12 @@ namespace SSMS.Pages.Admin
                 bl.SaveReceipt(Model);
 
                 // Model is not reset, so the page still shows the receipt for printing
-                ClientScript.RegisterStartupScript(
-                    this.GetType(), "printAfterSave",
-                    "alert('Report saved successfully!'); printReceipt();", true);
+                ClientScript.RegisterStartupScript(this.GetType(), "printAfterSave", "alert('Report saved successfully!'); printReceipt();", true);
             }
             catch (Exception ex)
             {
                 string msg = HttpUtility.JavaScriptStringEncode(ex.Message);
-                ClientScript.RegisterStartupScript(
-                    this.GetType(), "alert", "alert('Error: " + msg + "');", true);
+                ClientScript.RegisterStartupScript(this.GetType(), "alert", "alert('Error: " + msg + "');", true);
             }
         }
     }

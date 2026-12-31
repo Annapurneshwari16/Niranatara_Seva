@@ -307,6 +307,12 @@
     <Reference Include="XLParser, Version=1.5.2.0, Culture=neutral, PublicKeyToken=63397e1e46bb91b4, processorArchitecture=MSIL">
       <HintPath>packages\XLParser.1.5.2\lib\net461\XLParser.dll</HintPath>
     </Reference>
+    <Reference Include="zxing, Version=0.16.11.0, Culture=neutral, PublicKeyToken=4e88037ac681fe60, processorArchitecture=MSIL">
+      <HintPath>packages\ZXing.Net.0.16.11\lib\net47\zxing.dll</HintPath>
+    </Reference>
+    <Reference Include="zxing.presentation, Version=0.16.11.0, Culture=neutral, PublicKeyToken=4e88037ac681fe60, processorArchitecture=MSIL">
+      <HintPath>packages\ZXing.Net.0.16.11\lib\net47\zxing.presentation.dll</HintPath>
+    </Reference>
   </ItemGroup>
   <ItemGroup>
     <Reference Include="Microsoft.CodeDom.Providers.DotNetCompilerPlatform">
@@ -747,6 +753,8 @@
     <Content Include="Pages\Admin\Dashboard.aspx" />
     <Content Include="Pages\Admin\ExcelDataPreview.aspx" />
     <Content Include="Pages\Admin\Home.aspx" />
+    <Content Include="Pages\Admin\IDAnnaprasad.aspx" />
+    <Content Include="Pages\Admin\IDAnnaprasadPrint.aspx" />
     <Content Include="Pages\Admin\ImportExcel.aspx" />
     <Content Include="Pages\Admin\NirantaraAbhishekForm.aspx" />
     <Content Include="Pages\Admin\NirantaraAnnaprasadForm.aspx" />
@@ -756,6 +764,7 @@
     <Content Include="Pages\Admin\PaymentList.aspx" />
     <Content Include="Pages\Admin\Receipt.aspx" />
     <Content Include="Pages\Admin\Report.aspx" />
+    <Content Include="Pages\Admin\ScanDevotee.aspx" />
     <Content Include="Pages\Admin\Usermaster.aspx" />
     <Content Include="Pages\Admin\UsermasterList.aspx" />
     <Content Include="SqlServerTypes\readme.htm" />
@@ -842,6 +851,20 @@
     <Compile Include="Pages\Admin\Home.aspx.designer.cs">
       <DependentUpon>Home.aspx</DependentUpon>
     </Compile>
+    <Compile Include="Pages\Admin\IDAnnaprasad.aspx.cs">
+      <DependentUpon>IDAnnaprasad.aspx</DependentUpon>
+      <SubType>ASPXCodeBehind</SubType>
+    </Compile>
+    <Compile Include="Pages\Admin\IDAnnaprasad.aspx.designer.cs">
+      <DependentUpon>IDAnnaprasad.aspx</DependentUpon>
+    </Compile>
+    <Compile Include="Pages\Admin\IDAnnaprasadPrint.aspx.cs">
+      <DependentUpon>IDAnnaprasadPrint.aspx</DependentUpon>
+      <SubType>ASPXCodeBehind</SubType>
+    </Compile>
+    <Compile Include="Pages\Admin\IDAnnaprasadPrint.aspx.designer.cs">
+      <DependentUpon>IDAnnaprasadPrint.aspx</DependentUpon>
+    </Compile>
     <Compile Include="Pages\Admin\ImportExcel.aspx.cs">
       <DependentUpon>ImportExcel.aspx</DependentUpon>
       <SubType>ASPXCodeBehind</SubType>
@@ -904,6 +927,13 @@
     </Compile>
     <Compile Include="Pages\Admin\Report.aspx.designer.cs">
       <DependentUpon>Report.aspx</DependentUpon>
+    </Compile>
+    <Compile Include="Pages\Admin\ScanDevotee.aspx.cs">
+      <DependentUpon>ScanDevotee.aspx</DependentUpon>
+      <SubType>ASPXCodeBehind</SubType>
+    </Compile>
+    <Compile Include="Pages\Admin\ScanDevotee.aspx.designer.cs">
+      <DependentUpon>ScanDevotee.aspx</DependentUpon>
     </Compile>
     <Compile Include="Pages\Admin\Usermaster.aspx.cs">
       <DependentUpon>Usermaster.aspx</DependentUpon>

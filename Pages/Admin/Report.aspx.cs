@@ -142,27 +142,31 @@ namespace SSMS.Pages.Admin
         {
             LoadEventNames();
         }
-        private DataTable GetReportData()
+        private DataTable GetReportData(bool includeAmount = false)
         {
             DataTable dt = new DataTable();
             string connStr = ConfigurationManager.ConnectionStrings["DefaultConnection"].ConnectionString;
 
             using (SqlConnection con = new SqlConnection(connStr))
             {
+                string amountColumn = includeAmount
+                    ? ", ISNULL(smd.Price, 0) AS Amount"   // <-- change column name if different
+                    : "";
+
                 string query = @"
-                    SELECT
-                        smd.MemberID,smd.DevoteeName,st.name AS SevaType,
-                        ISNULL(smd.City,'') AS Address,
-                        smd.EntryDate
+            SELECT
+                smd.MemberID, smd.DevoteeName, st.name AS SevaType,
+                ISNULL(smd.City,'') AS Address,
+                smd.EntryDate" + amountColumn + @"
 
-                    FROM SevaMemberDetails smd
-                    INNER JOIN Seva_Type st
-                    ON smd.SevaType = st.id
+            FROM SevaMemberDetails smd
+            INNER JOIN Seva_Type st
+            ON smd.SevaType = st.id
 
-                    WHERE (@SevaType = 0 OR smd.SevaType=@SevaType)
-                    AND smd.EntryDate BETWEEN @FromDate AND @ToDate
+            WHERE (@SevaType = 0 OR smd.SevaType=@SevaType)
+            AND smd.EntryDate BETWEEN @FromDate AND @ToDate
 
-                    ORDER BY smd.EntryDate";
+            ORDER BY smd.EntryDate";
 
                 using (SqlCommand cmd = new SqlCommand(query, con))
                 {
@@ -518,142 +522,44 @@ namespace SSMS.Pages.Admin
             return widths;
         }
 
-        protected void btnExportPPT_Click(object sender, EventArgs e)
+        private const decimal SpecialSlideMinAmount = 20000m;
+
+        private bool IsHighValue(DataRow row)
         {
-            try
-            {
-                DataTable dt = GetReportData();
+            if (!row.Table.Columns.Contains("Amount") || row["Amount"] == DBNull.Value)   // <-- change column name if different
+                return false;
 
-                if (dt == null || dt.Rows.Count == 0)
-                {
-                    return;
-                }
-
-                using (MemoryStream memoryStream = new MemoryStream())
-                {
-                    using (PresentationDocument presentationDocument = PresentationDocument.Create(memoryStream, PresentationDocumentType.Presentation))
-                    {
-                        PresentationPart presentationPart = presentationDocument.AddPresentationPart();
-                        presentationPart.Presentation = new P.Presentation();
-
-                        // SET PPT TO 16:9 WIDESCREEN
-                        presentationPart.Presentation.SlideSize = new P.SlideSize
-                        {
-                            Cx = 12192000, // 13.333 inches
-                            Cy = 6858000   // 7.5 inches
-                        };
-
-                        // CREATE SLIDE MASTER
-                        SlideMasterPart slideMasterPart = presentationPart.AddNewPart<SlideMasterPart>();
-                        slideMasterPart.SlideMaster = CreateSlideMaster();
-
-                        // CREATE SLIDE LAYOUT
-                        SlideLayoutPart slideLayoutPart = slideMasterPart.AddNewPart<SlideLayoutPart>();
-                        slideLayoutPart.SlideLayout = CreateSlideLayout();
-
-                        // CONNECT SLIDE MASTER TO PRESENTATION
-                        presentationPart.Presentation.SlideMasterIdList =
-                            new P.SlideMasterIdList(
-                                new P.SlideMasterId
-                                {
-                                    Id = 1U,
-                                    RelationshipId = presentationPart.GetIdOfPart(slideMasterPart)
-                                });
-
-                        // CONNECT SLIDE LAYOUT TO MASTER
-                        slideMasterPart.SlideMaster.SlideLayoutIdList =
-                            new P.SlideLayoutIdList(
-                                new P.SlideLayoutId
-                                {
-                                    Id = 1U,
-                                    RelationshipId = slideMasterPart.GetIdOfPart(slideLayoutPart)
-                                });
-
-                        // 7 DEVOTEES PER SLIDE
-
-                        int recordsPerSlide = 6;
-                        int totalSlides = (int)Math.Ceiling((double)dt.Rows.Count / recordsPerSlide);
-                        List<SlidePart> slideParts = new List<SlidePart>();
-                        for (int slideNumber = 0;
-                             slideNumber < totalSlides;
-                             slideNumber++)
-                        {
-                            SlidePart slidePart = presentationPart.AddNewPart<SlidePart>();
-
-                            slidePart.Slide =
-                                new P.Slide(
-                                    new P.CommonSlideData(
-                                        new P.ShapeTree(
-                                            new P.NonVisualGroupShapeProperties(
-                                                new P.NonVisualDrawingProperties
-                                                {
-                                                    Id = 1U,
-                                                    Name = ""
-                                                },
-                                                new P.NonVisualGroupShapeDrawingProperties(),
-                                                new P.ApplicationNonVisualDrawingProperties()
-                                            ),
-                                            new P.GroupShapeProperties()
-                                        )
-                                    ),
-                                    new P.ColorMapOverride(
-                                        new A.MasterColorMapping()
-                                    )
-                                );
-
-                            // Connect slide to layout
-                            slidePart.AddPart(slideLayoutPart);
-
-                            // Create title and table
-                            CreateSevaSlide(slidePart, dt, slideNumber, recordsPerSlide);
-                            SetSlideTransition(slidePart);
-                            slideParts.Add(slidePart);
-                        }
-
-                        // CREATE SLIDE ID LIST
-                        P.SlideIdList slideIdList = new P.SlideIdList();
-                        uint slideId = 256U;
-                        foreach (SlidePart slidePart in slideParts)
-                        {
-                            slideIdList.Append(
-                                new P.SlideId
-                                {
-                                    Id = slideId++,
-                                    RelationshipId = presentationPart.GetIdOfPart(slidePart)
-                                });
-                        }
-
-                        presentationPart.Presentation.SlideIdList = slideIdList;
-
-                        // ADD BACKGROUND MUSIC
-                        //AddBackgroundMusic(presentationDocument,presentationPart,slideParts);
-                        presentationPart.Presentation.Save();
-                    }
-
-                    // DOWNLOAD PPT
-
-                    byte[] pptBytes = memoryStream.ToArray();
-
-                    Response.Clear();
-                    Response.ClearHeaders();
-                    Response.ClearContent();
-
-                    Response.Buffer = true;
-
-                    Response.ContentType = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
-                    Response.AddHeader("Content-Disposition", "attachment; filename=Todays_Seva_" + DateTime.Now.ToString("yyyyMMddHHmmss") + ".pptx");
-                    Response.OutputStream.Write(pptBytes, 0, pptBytes.Length);
-                    Response.Flush();
-                    HttpContext.Current.ApplicationInstance.CompleteRequest();
-                }
-            }
-            catch (Exception ex)
-            {
-                // Add your logging here if required
-                // lblMsg.Text = ex.Message;
-            }
+            decimal amount;
+            return decimal.TryParse(
+                       Convert.ToString(row["Amount"], CultureInfo.InvariantCulture),   // <-- change column name if different
+                       NumberStyles.Any,
+                       CultureInfo.InvariantCulture,
+                       out amount)
+                   && amount >= SpecialSlideMinAmount;
         }
 
+        private SlidePart CreateBlankSlide(PresentationPart presentationPart, SlideLayoutPart slideLayoutPart)
+        {
+            SlidePart slidePart = presentationPart.AddNewPart<SlidePart>();
+
+            slidePart.Slide =
+                new P.Slide(
+                    new P.CommonSlideData(
+                        new P.ShapeTree(
+                            new P.NonVisualGroupShapeProperties(
+                                new P.NonVisualDrawingProperties { Id = 1U, Name = "" },
+                                new P.NonVisualGroupShapeDrawingProperties(),
+                                new P.ApplicationNonVisualDrawingProperties()
+                            ),
+                            new P.GroupShapeProperties()
+                        )
+                    ),
+                    new P.ColorMapOverride(new A.MasterColorMapping())
+                );
+
+            slidePart.AddPart(slideLayoutPart);
+            return slidePart;
+        }
         //private void AddBackgroundMusic( PresentationDocument presentationDocument,PresentationPart presentationPart, List<SlidePart> slideParts)
         //{
         //    if (slideParts == null || slideParts.Count == 0)
@@ -888,182 +794,398 @@ namespace SSMS.Pages.Admin
         //    firstSlide.Slide.Save();
         //}
 
-        private void CreateSevaSlide(SlidePart slidePart, DataTable dt, int slideNumber, int recordsPerSlide)
+        protected void btnExportPPT_Click(object sender, EventArgs e)
+        {
+            try
+            {
+                DataTable dt = GetReportData(true);
+
+                if (dt == null || dt.Rows.Count == 0)
+                    return;
+
+                // Split: >= 20000 => individual slides, others => table slides
+                DataTable regularDt = dt.Clone();
+                List<DataRow> highValueRows = new List<DataRow>();
+
+                foreach (DataRow row in dt.Rows)
+                {
+                    if (IsHighValue(row))
+                        highValueRows.Add(row);
+                    else
+                        regularDt.ImportRow(row);
+                }
+
+                using (MemoryStream memoryStream = new MemoryStream())
+                {
+                    using (PresentationDocument presentationDocument =
+                           PresentationDocument.Create(memoryStream, PresentationDocumentType.Presentation))
+                    {
+                        PresentationPart presentationPart = presentationDocument.AddPresentationPart();
+                        presentationPart.Presentation = new P.Presentation();
+
+                        presentationPart.Presentation.SlideSize = new P.SlideSize
+                        {
+                            Cx = 12192000,
+                            Cy = 6858000
+                        };
+
+                        SlideMasterPart slideMasterPart = presentationPart.AddNewPart<SlideMasterPart>();
+                        slideMasterPart.SlideMaster = CreateSlideMaster();
+
+                        SlideLayoutPart slideLayoutPart = slideMasterPart.AddNewPart<SlideLayoutPart>();
+                        slideLayoutPart.SlideLayout = CreateSlideLayout();
+
+                        presentationPart.Presentation.SlideMasterIdList =
+                            new P.SlideMasterIdList(
+                                new P.SlideMasterId
+                                {
+                                    Id = 1U,
+                                    RelationshipId = presentationPart.GetIdOfPart(slideMasterPart)
+                                });
+
+                        slideMasterPart.SlideMaster.SlideLayoutIdList =
+                            new P.SlideLayoutIdList(
+                                new P.SlideLayoutId
+                                {
+                                    Id = 1U,
+                                    RelationshipId = slideMasterPart.GetIdOfPart(slideLayoutPart)
+                                });
+
+                        List<SlidePart> slideParts = new List<SlidePart>();
+
+                        // 1) FIRST: ONE SLIDE PER HIGH-VALUE DEVOTEE (no table)
+                        foreach (DataRow row in highValueRows)
+                        {
+                            SlidePart slidePart = CreateBlankSlide(presentationPart, slideLayoutPart);
+                            CreateSpecialDevoteeSlide(slidePart, row);
+                            SetSlideTransition(slidePart);
+                            slideParts.Add(slidePart);
+                        }
+
+                        // 2) THEN: NORMAL TABLE SLIDES (6 per slide)
+                        int recordsPerSlide = 6;
+                        int totalTableSlides = (int)Math.Ceiling((double)regularDt.Rows.Count / recordsPerSlide);
+
+                        for (int slideNumber = 0; slideNumber < totalTableSlides; slideNumber++)
+                        {
+                            SlidePart slidePart = CreateBlankSlide(presentationPart, slideLayoutPart);
+                            CreateSevaSlide(slidePart, regularDt, slideNumber, recordsPerSlide);
+                            SetSlideTransition(slidePart);
+                            slideParts.Add(slidePart);
+                        }
+
+                        P.SlideIdList slideIdList = new P.SlideIdList();
+                        uint slideId = 256U;
+                        foreach (SlidePart slidePart in slideParts)
+                        {
+                            slideIdList.Append(
+                                new P.SlideId
+                                {
+                                    Id = slideId++,
+                                    RelationshipId = presentationPart.GetIdOfPart(slidePart)
+                                });
+                        }
+
+                        presentationPart.Presentation.SlideIdList = slideIdList;
+                        presentationPart.Presentation.Save();
+                    }
+
+                    byte[] pptBytes = memoryStream.ToArray();
+
+                    Response.Clear();
+                    Response.ClearHeaders();
+                    Response.ClearContent();
+                    Response.Buffer = true;
+                    Response.ContentType = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+                    Response.AddHeader("Content-Disposition", "attachment; filename=Todays_Seva_" + DateTime.Now.ToString("yyyyMMddHHmmss") + ".pptx");
+                    Response.OutputStream.Write(pptBytes, 0, pptBytes.Length);
+                    Response.Flush();
+                    HttpContext.Current.ApplicationInstance.CompleteRequest();
+                }
+            }
+            catch (Exception ex)
+            {
+                lblImportMessage.Text = "PPT export failed: " + Server.HtmlEncode(ex.Message);
+                lblImportMessage.CssClass = "text-danger mt-3 d-inline-block";
+            }
+        }
+
+        //private void CreateSevaSlide(SlidePart slidePart, DataTable dt, int slideNumber, int recordsPerSlide)
+        //{
+        //    P.ShapeTree shapeTree = slidePart.Slide.CommonSlideData.ShapeTree;
+
+        //    long bannerX = 0;
+        //    long bannerY = 0;
+        //    long bannerWidth = 12192000;
+        //    long bannerHeight = 1600000; // Slightly increased height
+
+        //    // 1. Draw banner background
+        //    AddBannerBackground(shapeTree, bannerX, bannerY, bannerWidth, bannerHeight);
+
+
+        //    // TABLE POSITION AND SIZE
+        //    long tableX = 322000;
+        //    long tableY = 1800000; // Moved down to accommodate larger banner
+        //    long rowHeight = 650000;
+
+        //    // COLUMN WIDTHS
+        //    long slNoWidth = 900000;
+        //    long nameWidth = 7000000;
+        //    long addressWidth = 3500000;
+
+        //    long totalTableWidth = slNoWidth + nameWidth + addressWidth;
+
+        //    // TRUST COMMITTEE TITLE - WHITE TEXT
+
+        //    AddTextBox(shapeTree, "SHRI SIDDHAROODHA SWAMIJI MATH TRUST COMMITTEE", tableX, 70000, totalTableWidth, 350000, 24, true, "FFFFFF");
+
+        //    AddTextBox(shapeTree, "ಶ್ರೀ ಸಿದ್ಧಾರೂಢ ಸ್ವಾಮೀಜಿ ಮಠ ಟ್ರಸ್ಟ್ ಕಮಿಟಿ", tableX, 490000, totalTableWidth, 350000, 26, true, "FFFFFF", "kn-IN");
+
+        //    // SELECTED SEVA TYPE TITLE - GOLD TEXT
+        //    // SELECTED SEVA TYPE - ENGLISH
+
+        //    string selectedSevaType = ddlSevaType.SelectedItem != null
+        //        ? ddlSevaType.SelectedItem.Text
+        //        : "";
+
+        //    string sevaDate = DateTime.Parse(txtToDate.Text).ToString("dd-MM-yyyy");
+
+        //    AddTextBox(shapeTree, $"{selectedSevaType} ({sevaDate})", tableX, 800000, totalTableWidth, 350000, 28, true, "C9A84C");
+
+        //    // SELECTED SEVA TYPE - KANNADA
+
+        //    string selectedSevaTypeKannada = "";
+
+        //    switch (selectedSevaType)
+        //    {
+        //        case "Nirantara Abhishek":
+        //            selectedSevaTypeKannada = "ನಿರಂತರ ಅಭಿಷೇಕ";
+        //            break;
+
+        //        case "Nirantara Annaprasad":
+        //            selectedSevaTypeKannada = "ನಿರಂತರ ಅನ್ನಪ್ರಸಾದ";
+        //            break;
+
+        //        case "Other Sevas":
+        //            selectedSevaTypeKannada = "ಇತರೆ ಸೇವೆಗಳು";
+        //            break;
+
+        //        default:
+        //            selectedSevaTypeKannada = selectedSevaType;
+        //            break;
+        //    }
+
+        //    AddTextBox(shapeTree, selectedSevaTypeKannada, tableX, 1220000, totalTableWidth, 300000, 26, true, "C9A84C", "kn-IN");
+
+        //    // TABLE HEADER
+        //    AddTableCell(
+        //                shapeTree,
+        //                "SL NO",
+        //                tableX,
+        //                tableY,
+        //                slNoWidth,
+        //                rowHeight,
+        //                true
+        //            );
+
+        //    AddTableCell(
+        //        shapeTree,
+        //        "DEVOTEE NAME",
+        //        tableX + slNoWidth,
+        //        tableY,
+        //        nameWidth,
+        //        rowHeight,
+        //        true
+        //    );
+
+        //    AddTableCell(
+        //        shapeTree,
+        //        "ADDRESS",
+        //        tableX + slNoWidth + nameWidth,
+        //        tableY,
+        //        addressWidth,
+        //        rowHeight,
+        //        true
+        //    );
+
+        //    // GET RECORD RANGE
+
+        //    int startIndex = slideNumber * recordsPerSlide;
+        //    int endIndex = Math.Min(startIndex + recordsPerSlide, dt.Rows.Count);
+
+        //    // DATA ROWS
+
+
+        //    int currentRow = 1;
+
+        //    for (int i = startIndex; i < endIndex; i++)
+        //    {
+        //        DataRow row = dt.Rows[i];
+        //        long currentY = tableY + (rowHeight * currentRow);
+
+        //        AddTableCell(
+        //            shapeTree,
+        //            (i + 1).ToString(),
+        //            tableX,
+        //            currentY,
+        //            slNoWidth,
+        //            rowHeight,
+        //            false
+        //        );
+
+        //        AddTableCell(
+        //            shapeTree,
+        //            Convert.ToString(row["DevoteeName"]),
+        //            tableX + slNoWidth,
+        //            currentY,
+        //            nameWidth,
+        //            rowHeight,
+        //            false
+        //        );
+
+        //        AddTableCell(
+        //            shapeTree,
+        //            Convert.ToString(row["Address"]),
+        //            tableX + slNoWidth + nameWidth,
+        //            currentY,
+        //            addressWidth,
+        //            rowHeight,
+        //            false
+        //        );
+
+        //        currentRow++;
+        //    }
+
+        //    // HEADER PHOTOS
+
+        //    string leftPhotoPath = Server.MapPath(hfLeftImage.Value);
+        //    string rightPhotoPath = Server.MapPath(hfRightImage.Value);
+
+        //    System.Diagnostics.Debug.WriteLine(leftPhotoPath);
+        //    System.Diagnostics.Debug.WriteLine(rightPhotoPath);
+
+        //    if (File.Exists(leftPhotoPath))
+        //    {
+        //        AddImageToSlide(
+        //            slidePart,
+        //            leftPhotoPath,
+        //            120000,
+        //            100000,
+        //            1150000,
+        //            1150000
+        //        );
+        //    }
+
+        //    if (File.Exists(rightPhotoPath))
+        //    {
+        //        AddImageToSlide(
+        //            slidePart,
+        //            rightPhotoPath,
+        //            10800000,
+        //            100000,
+        //            1150000,
+        //            1150000
+        //        );
+        //    }
+        //}
+
+
+        // Shared header: banner + trust names + seva type + date + photos
+        private void AddSlideHeader(SlidePart slidePart, long tableX, long totalTableWidth)
         {
             P.ShapeTree shapeTree = slidePart.Slide.CommonSlideData.ShapeTree;
 
-            long bannerX = 0;
-            long bannerY = 0;
-            long bannerWidth = 12192000;
-            long bannerHeight = 1600000; // Slightly increased height
-
-            // 1. Draw banner background
-            AddBannerBackground(shapeTree, bannerX, bannerY, bannerWidth, bannerHeight);
-
-
-            // TABLE POSITION AND SIZE
-            long tableX = 322000;
-            long tableY = 1800000; // Moved down to accommodate larger banner
-            long rowHeight = 650000;
-
-            // COLUMN WIDTHS
-            long slNoWidth = 900000;
-            long nameWidth = 7000000;
-            long addressWidth = 3500000;
-
-            long totalTableWidth = slNoWidth + nameWidth + addressWidth;
-
-            // TRUST COMMITTEE TITLE - WHITE TEXT
+            AddBannerBackground(shapeTree, 0, 0, 12192000, 1600000);
 
             AddTextBox(shapeTree, "SHRI SIDDHAROODHA SWAMIJI MATH TRUST COMMITTEE", tableX, 70000, totalTableWidth, 350000, 24, true, "FFFFFF");
-
             AddTextBox(shapeTree, "ಶ್ರೀ ಸಿದ್ಧಾರೂಢ ಸ್ವಾಮೀಜಿ ಮಠ ಟ್ರಸ್ಟ್ ಕಮಿಟಿ", tableX, 490000, totalTableWidth, 350000, 26, true, "FFFFFF", "kn-IN");
 
-            // SELECTED SEVA TYPE TITLE - GOLD TEXT
-            // SELECTED SEVA TYPE - ENGLISH
-
-            string selectedSevaType = ddlSevaType.SelectedItem != null
-                ? ddlSevaType.SelectedItem.Text
-                : "";
-
+            string selectedSevaType = ddlSevaType.SelectedItem != null ? ddlSevaType.SelectedItem.Text : "";
             string sevaDate = DateTime.Parse(txtToDate.Text).ToString("dd-MM-yyyy");
 
             AddTextBox(shapeTree, $"{selectedSevaType} ({sevaDate})", tableX, 800000, totalTableWidth, 350000, 28, true, "C9A84C");
 
-            // SELECTED SEVA TYPE - KANNADA
-
-            string selectedSevaTypeKannada = "";
-
+            string selectedSevaTypeKannada;
             switch (selectedSevaType)
             {
-                case "Nirantara Abhishek":
-                    selectedSevaTypeKannada = "ನಿರಂತರ ಅಭಿಷೇಕ";
-                    break;
-
-                case "Nirantara Annaprasad":
-                    selectedSevaTypeKannada = "ನಿರಂತರ ಅನ್ನಪ್ರಸಾದ";
-                    break;
-
-                case "Other Sevas":
-                    selectedSevaTypeKannada = "ಇತರೆ ಸೇವೆಗಳು";
-                    break;
-
-                default:
-                    selectedSevaTypeKannada = selectedSevaType;
-                    break;
+                case "Nirantara Abhishek": selectedSevaTypeKannada = "ನಿರಂತರ ಅಭಿಷೇಕ"; break;
+                case "Nirantara Annaprasad": selectedSevaTypeKannada = "ನಿರಂತರ ಅನ್ನಪ್ರಸಾದ"; break;
+                case "Other Sevas": selectedSevaTypeKannada = "ಇತರೆ ಸೇವೆಗಳು"; break;
+                default: selectedSevaTypeKannada = selectedSevaType; break;
             }
 
             AddTextBox(shapeTree, selectedSevaTypeKannada, tableX, 1220000, totalTableWidth, 300000, 26, true, "C9A84C", "kn-IN");
 
-            // TABLE HEADER
-            AddTableCell(
-                        shapeTree,
-                        "SL NO",
-                        tableX,
-                        tableY,
-                        slNoWidth,
-                        rowHeight,
-                        true
-                    );
+            string leftPhotoPath = Server.MapPath(hfLeftImage.Value);
+            string rightPhotoPath = Server.MapPath(hfRightImage.Value);
 
-            AddTableCell(
-                shapeTree,
-                "DEVOTEE NAME",
-                tableX + slNoWidth,
-                tableY,
-                nameWidth,
-                rowHeight,
-                true
-            );
+            if (File.Exists(leftPhotoPath))
+                AddImageToSlide(slidePart, leftPhotoPath, 120000, 100000, 1150000, 1150000);
 
-            AddTableCell(
-                shapeTree,
-                "ADDRESS",
-                tableX + slNoWidth + nameWidth,
-                tableY,
-                addressWidth,
-                rowHeight,
-                true
-            );
+            if (File.Exists(rightPhotoPath))
+                AddImageToSlide(slidePart, rightPhotoPath, 10800000, 100000, 1150000, 1150000);
+        }
 
-            // GET RECORD RANGE
+        // Normal table slide (unchanged look)
+        private void CreateSevaSlide(SlidePart slidePart, DataTable dt, int slideNumber, int recordsPerSlide)
+        {
+            P.ShapeTree shapeTree = slidePart.Slide.CommonSlideData.ShapeTree;
+
+            long tableX = 322000;
+            long tableY = 1800000;
+            long rowHeight = 650000;
+
+            long slNoWidth = 900000;
+            long nameWidth = 7000000;
+            long addressWidth = 3500000;
+            long totalTableWidth = slNoWidth + nameWidth + addressWidth;
+
+            AddSlideHeader(slidePart, tableX, totalTableWidth);
+
+            AddTableCell(shapeTree, "SL NO", tableX, tableY, slNoWidth, rowHeight, true);
+            AddTableCell(shapeTree, "DEVOTEE NAME", tableX + slNoWidth, tableY, nameWidth, rowHeight, true);
+            AddTableCell(shapeTree, "ADDRESS", tableX + slNoWidth + nameWidth, tableY, addressWidth, rowHeight, true);
 
             int startIndex = slideNumber * recordsPerSlide;
             int endIndex = Math.Min(startIndex + recordsPerSlide, dt.Rows.Count);
 
-            // DATA ROWS
-
-
             int currentRow = 1;
-
             for (int i = startIndex; i < endIndex; i++)
             {
                 DataRow row = dt.Rows[i];
                 long currentY = tableY + (rowHeight * currentRow);
 
-                AddTableCell(
-                    shapeTree,
-                    (i + 1).ToString(),
-                    tableX,
-                    currentY,
-                    slNoWidth,
-                    rowHeight,
-                    false
-                );
-
-                AddTableCell(
-                    shapeTree,
-                    Convert.ToString(row["DevoteeName"]),
-                    tableX + slNoWidth,
-                    currentY,
-                    nameWidth,
-                    rowHeight,
-                    false
-                );
-
-                AddTableCell(
-                    shapeTree,
-                    Convert.ToString(row["Address"]),
-                    tableX + slNoWidth + nameWidth,
-                    currentY,
-                    addressWidth,
-                    rowHeight,
-                    false
-                );
+                AddTableCell(shapeTree, (i + 1).ToString(), tableX, currentY, slNoWidth, rowHeight, false);
+                AddTableCell(shapeTree, Convert.ToString(row["DevoteeName"]), tableX + slNoWidth, currentY, nameWidth, rowHeight, false);
+                AddTableCell(shapeTree, Convert.ToString(row["Address"]), tableX + slNoWidth + nameWidth, currentY, addressWidth, rowHeight, false);
 
                 currentRow++;
             }
+        }
 
-            // HEADER PHOTOS
+        // Individual slide for devotees who paid >= 20000: name only, no table
+        private void CreateSpecialDevoteeSlide(SlidePart slidePart, DataRow row)
+        {
+            P.ShapeTree shapeTree = slidePart.Slide.CommonSlideData.ShapeTree;
 
-            string leftPhotoPath = Server.MapPath(hfLeftImage.Value);
-            string rightPhotoPath = Server.MapPath(hfRightImage.Value);
+            long tableX = 322000;
+            long totalTableWidth = 11400000;
 
-            System.Diagnostics.Debug.WriteLine(leftPhotoPath);
-            System.Diagnostics.Debug.WriteLine(rightPhotoPath);
+            AddSlideHeader(slidePart, tableX, totalTableWidth);
 
-            if (File.Exists(leftPhotoPath))
+            string name = Convert.ToString(row["DevoteeName"]);
+            string address = Convert.ToString(row["Address"]);
+
+            // Devotee name - big and centered
+            AddTextBox(shapeTree, name, tableX, 2500000, totalTableWidth, 1400000, 54, true, "2C5AA0");
+
+            // Gold divider line
+            AddGoldAccentLine(shapeTree, 3000000, 4050000, 6192000, 40000);
+
+            // Address / city below the name
+            if (!string.IsNullOrWhiteSpace(address))
             {
-                AddImageToSlide(
-                    slidePart,
-                    leftPhotoPath,
-                    120000,
-                    100000,
-                    1150000,
-                    1150000
-                );
-            }
-
-            if (File.Exists(rightPhotoPath))
-            {
-                AddImageToSlide(
-                    slidePart,
-                    rightPhotoPath,
-                    10800000,
-                    100000,
-                    1150000,
-                    1150000
-                );
+                AddTextBox(shapeTree, address, tableX, 4250000, totalTableWidth, 700000, 32, false, "555555");
             }
         }
 
@@ -1530,91 +1652,91 @@ namespace SSMS.Pages.Admin
             long y,
             long width,
             long height)
-                {
-                    uint shapeId = GetNextShapeId(shapeTree);
-                    P.Shape shape = new P.Shape();
+        {
+            uint shapeId = GetNextShapeId(shapeTree);
+            P.Shape shape = new P.Shape();
 
-                    shape.Append(
-                        new P.NonVisualShapeProperties(
-                            new P.NonVisualDrawingProperties { Id = shapeId, Name = "Banner Header" },
-                            new P.NonVisualShapeDrawingProperties(),
-                            new P.ApplicationNonVisualDrawingProperties()));
+            shape.Append(
+                new P.NonVisualShapeProperties(
+                    new P.NonVisualDrawingProperties { Id = shapeId, Name = "Banner Header" },
+                    new P.NonVisualShapeDrawingProperties(),
+                    new P.ApplicationNonVisualDrawingProperties()));
 
-                    P.ShapeProperties properties = new P.ShapeProperties();
+            P.ShapeProperties properties = new P.ShapeProperties();
 
-                    properties.Transform2D = new A.Transform2D(
-                        new A.Offset { X = x, Y = y },
-                        new A.Extents { Cx = width, Cy = height });
+            properties.Transform2D = new A.Transform2D(
+                new A.Offset { X = x, Y = y },
+                new A.Extents { Cx = width, Cy = height });
 
-                    properties.Append(new A.PresetGeometry(new A.AdjustValueList()) { Preset = A.ShapeTypeValues.Rectangle });
+            properties.Append(new A.PresetGeometry(new A.AdjustValueList()) { Preset = A.ShapeTypeValues.Rectangle });
 
-                    // FIXED GRADIENT - Using A.SchemeColor for better compatibility
-                    A.GradientFill gradientFill = new A.GradientFill();
+            // FIXED GRADIENT - Using A.SchemeColor for better compatibility
+            A.GradientFill gradientFill = new A.GradientFill();
 
-                    // Add the gradient stops with proper positioning
-                    var stopList = new A.GradientStopList();
+            // Add the gradient stops with proper positioning
+            var stopList = new A.GradientStopList();
 
-                    // Left edge - Dark Blue
-                    stopList.Append(
-                        new A.GradientStop(
-                            new A.RgbColorModelHex { Val = "0A1E3D" }
-                        )
-                        { Position = 0 });
+            // Left edge - Dark Blue
+            stopList.Append(
+                new A.GradientStop(
+                    new A.RgbColorModelHex { Val = "0A1E3D" }
+                )
+                { Position = 0 });
 
-                    // Left-mid - Navy
-                    stopList.Append(
-                        new A.GradientStop(
-                            new A.RgbColorModelHex { Val = "1A3A5C" }
-                        )
-                        { Position = 30000 });
+            // Left-mid - Navy
+            stopList.Append(
+                new A.GradientStop(
+                    new A.RgbColorModelHex { Val = "1A3A5C" }
+                )
+                { Position = 30000 });
 
-                    // Center - Medium Blue (highlight)
-                    stopList.Append(
-                        new A.GradientStop(
-                            new A.RgbColorModelHex { Val = "2C5F8A" }
-                        )
-                        { Position = 50000 });
+            // Center - Medium Blue (highlight)
+            stopList.Append(
+                new A.GradientStop(
+                    new A.RgbColorModelHex { Val = "2C5F8A" }
+                )
+                { Position = 50000 });
 
-                    // Right-mid - Navy
-                    stopList.Append(
-                        new A.GradientStop(
-                            new A.RgbColorModelHex { Val = "1A3A5C" }
-                        )
-                        { Position = 70000 });
+            // Right-mid - Navy
+            stopList.Append(
+                new A.GradientStop(
+                    new A.RgbColorModelHex { Val = "1A3A5C" }
+                )
+                { Position = 70000 });
 
-                    // Right edge - Dark Blue
-                    stopList.Append(
-                        new A.GradientStop(
-                            new A.RgbColorModelHex { Val = "0A1E3D" }
-                        )
-                        { Position = 100000 });
+            // Right edge - Dark Blue
+            stopList.Append(
+                new A.GradientStop(
+                    new A.RgbColorModelHex { Val = "0A1E3D" }
+                )
+                { Position = 100000 });
 
-                    gradientFill.Append(stopList);
+            gradientFill.Append(stopList);
 
-                    // Set the gradient path (Linear)
-                    gradientFill.Append(new A.LinearGradientFill { Angle = 0 });
+            // Set the gradient path (Linear)
+            gradientFill.Append(new A.LinearGradientFill { Angle = 0 });
 
-                    properties.Append(gradientFill);
+            properties.Append(gradientFill);
 
-                    // ADD A SUBTLE DARK BORDER
+            // ADD A SUBTLE DARK BORDER
 
-                    A.Outline outline = new A.Outline(
-                        new A.SolidFill(
-                            new A.RgbColorModelHex { Val = "0A1E3D" }
-                        ))
-                    {
-                        Width = 12700
-                    };
-                    properties.Append(outline);
+            A.Outline outline = new A.Outline(
+                new A.SolidFill(
+                    new A.RgbColorModelHex { Val = "0A1E3D" }
+                ))
+            {
+                Width = 12700
+            };
+            properties.Append(outline);
 
-                    shape.Append(properties);
-                    shape.Append(new P.TextBody(new A.BodyProperties(), new A.ListStyle(), new A.Paragraph()));
-                    shapeTree.Append(shape);
+            shape.Append(properties);
+            shape.Append(new P.TextBody(new A.BodyProperties(), new A.ListStyle(), new A.Paragraph()));
+            shapeTree.Append(shape);
 
-                    // GOLD ACCENT LINE AT BOTTOM
+            // GOLD ACCENT LINE AT BOTTOM
 
-                    AddGoldAccentLine(shapeTree, x + 50000, y + height - 40000, width - 100000, 30000);
-                }
+            AddGoldAccentLine(shapeTree, x + 50000, y + height - 40000, width - 100000, 30000);
+        }
 
         private void AddGoldAccentLine(
             P.ShapeTree shapeTree,

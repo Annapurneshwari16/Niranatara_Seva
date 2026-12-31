@@ -79,7 +79,7 @@ namespace SSMS
 
                     string query = @"
                 SELECT id, user_id, UserName, user_type
-                FROM [SMSF].[dbo].[Usermaster]
+                FROM Usermaster
                 WHERE UserName = @UserName
                 AND PasswordHash = @Password
                 AND isActive = 1";

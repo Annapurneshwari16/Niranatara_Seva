@@ -577,35 +577,108 @@ namespace SSMS.Masters.BL
         public DataTable GetSevaListAdvanced(string sevaType, List<GC.SevaFilterGC> filters)
         {
             StringBuilder query = new StringBuilder(SevaListSelect);
-            List<SqlParameter> p = new List<SqlParameter> { dl.Param("@SevaType", sevaType) };
 
-            StringBuilder custom = new StringBuilder();
-            int i = 0;
-
-            foreach (var f in filters)
+            List<SqlParameter> parameters = new List<SqlParameter>
             {
-                if (string.IsNullOrEmpty(f.Value)) continue;
+                dl.Param("@SevaType", sevaType)
+            };
 
-                string clause = BuildFilterClause(f.Column, f.Value, "@Value" + i, p);
-
-                if (custom.Length > 0)
+            if (filters != null)
+            {
+                // Filter out any incomplete rows first
+                List<GC.SevaFilterGC> validFilters = new List<GC.SevaFilterGC>();
+                foreach (var f in filters)
                 {
-                    string op = string.Equals(f.Condition, "OR", StringComparison.OrdinalIgnoreCase)
-                        ? "OR" : "AND";
-                    custom.Append(" " + op + " ");
+                    if (f != null &&
+                        !string.IsNullOrWhiteSpace(f.Column) &&
+                        !string.IsNullOrWhiteSpace(f.Value))
+                    {
+                        validFilters.Add(f);
+                    }
                 }
 
-                custom.Append(clause);
-                i++;
-            }
+                if (validFilters.Count > 0)
+                {
+                    List<List<string>> andGroups = new List<List<string>>();
+                    List<string> currentOrGroup = new List<string>();
 
-            // Parentheses keep the SevaType filter applied even when OR is used
-            if (custom.Length > 0)
-                query.Append(" AND (" + custom + ")");
+                    for (int i = 0; i < validFilters.Count; i++)
+                    {
+                        var filter = validFilters[i];
+                        string parameterName = "@AdvancedValue" + i;
+                        string clause = BuildFilterClause(
+                            filter.Column,
+                            filter.Value,
+                            parameterName,
+                            parameters
+                        );
+
+                        if (i == 0)
+                        {
+                            // First valid condition starts the first group
+                            currentOrGroup.Add(clause);
+                        }
+                        else
+                        {
+                            bool isOr = false;
+                            if (i == 1)
+                            {
+                                // If either row 0 or row 1 was selected as OR, link them with OR
+                                isOr = string.Equals(validFilters[0].Condition, "OR", StringComparison.OrdinalIgnoreCase)
+                                    || string.Equals(validFilters[1].Condition, "OR", StringComparison.OrdinalIgnoreCase);
+                            }
+                            else
+                            {
+                                isOr = string.Equals(filter.Condition, "OR", StringComparison.OrdinalIgnoreCase);
+                            }
+
+                            if (isOr)
+                            {
+                                // Belongs to the current OR group
+                                currentOrGroup.Add(clause);
+                            }
+                            else
+                            {
+                                // AND starts a new OR group
+                                if (currentOrGroup.Count > 0)
+                                {
+                                    andGroups.Add(currentOrGroup);
+                                }
+                                currentOrGroup = new List<string> { clause };
+                            }
+                        }
+                    }
+
+                    if (currentOrGroup.Count > 0)
+                    {
+                        andGroups.Add(currentOrGroup);
+                    }
+
+                    // Build grouped expression
+                    List<string> groupExpressions = new List<string>();
+                    foreach (var group in andGroups)
+                    {
+                        if (group.Count == 1)
+                        {
+                            groupExpressions.Add(group[0]);
+                        }
+                        else
+                        {
+                            groupExpressions.Add("(" + string.Join(" OR ", group) + ")");
+                        }
+                    }
+
+                    string expression = string.Join(" AND ", groupExpressions);
+                    if (!string.IsNullOrEmpty(expression))
+                    {
+                        query.Append(" AND (" + expression + ")");
+                    }
+                }
+            }
 
             query.Append(" ORDER BY EntryDate DESC");
 
-            return dl.ExecuteDataTable(query.ToString(), p.ToArray());
+            return dl.ExecuteDataTable(query.ToString(), parameters.ToArray());
         }
 
         // Builds one filter clause and adds its parameter
@@ -1065,6 +1138,74 @@ namespace SSMS.Masters.BL
             return dl.ExecuteNonQuery(
                 "DELETE FROM Usermaster WHERE id = @id",
                 new[] { dl.Param("@id", id) });
+        }
+
+
+        //  ANNAPRASAD ID CARD (SevaType 2)
+        // ---------------------------------------------------------
+        // Pass either serialNo or registerNo. Returns null when not found.
+        public GC.IDCardGC GetAnnaprasadIdCard(string serialNo, string registerNo)
+        {
+            serialNo = (serialNo ?? "").Trim();
+            registerNo = (registerNo ?? "").Trim();
+            if (serialNo == "" && registerNo == "") return null;
+
+            string query = @"
+                SELECT TOP 1
+                    MemberID, DevoteeName, Address, City, District, State, Pincode,
+                    RegisterNo, EntryDate
+                FROM SevaMemberDetails
+                WHERE SevaType = '2'
+                  AND (SerialNo = @SerialNo OR RegisterNo = @RegisterNo)";
+
+            DataTable dt = dl.ExecuteDataTable(query, new[]
+            {
+                dl.Param("@SerialNo", serialNo == "" ? null : serialNo),
+                dl.Param("@RegisterNo", registerNo == "" ? null : registerNo)
+            });
+
+            if (dt.Rows.Count == 0) return null;
+
+            DataRow r = dt.Rows[0];
+            var parts = new List<string>();
+
+            foreach (string column in new[] { "Address", "City", "District", "State", "Pincode" })
+            {
+                string value = Convert.ToString(r[column]).Trim();
+                if (value != "") parts.Add(value);
+            }
+
+            return new GC.IDCardGC
+            {
+                MemberID = Convert.ToString(r["MemberID"]),
+                DevoteeName = Convert.ToString(r["DevoteeName"]),
+                FullAddress = string.Join(", ", parts),
+                RegisterNo = Convert.ToString(r["RegisterNo"]),
+                SevaDate = r["EntryDate"] == DBNull.Value ? (DateTime?)null : Convert.ToDateTime(r["EntryDate"]),
+                IssueDate = DateTime.Today
+            };
+        }
+        public List<GC.IDCardGC> GetAnnaprasadIdCards(List<string> serialNos)
+        {
+            var cards = new List<GC.IDCardGC>();
+
+            foreach (string serialNo in serialNos)
+            {
+                GC.IDCardGC card = GetAnnaprasadIdCard(serialNo, null);
+                if (card != null) cards.Add(card);
+            }
+
+            return cards;
+        }
+        public DataTable GetDevoteeByMemberId(int memberId)
+        {
+            string query = @"
+        SELECT MemberID, SerialNo, RegisterNo, DevoteeName, ContactNumber, Email,
+               Address, City, District, State, Pincode, SevaFor, EntryDate
+        FROM SevaMemberDetails
+        WHERE SevaType = '2' AND MemberID = @MemberID";
+
+            return dl.ExecuteDataTable(query, new[] { dl.Param("@MemberID", memberId) });
         }
     }
 }

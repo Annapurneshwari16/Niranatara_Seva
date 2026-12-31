@@ -68,7 +68,7 @@
             transition: all 0.3s ease;
         }
         
-        .login-btn:hover {
+        .login-btn:hover {                                                              
             transform: translateY(-1px);
             box-shadow: 0 4px 12px rgba(77, 120, 255, 0.3);
         }

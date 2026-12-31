@@ -52,7 +52,7 @@ namespace SSMS.Masters.Helper
                     con.Open();
 
                     string query = @"
-                        INSERT INTO SMSF.dbo.UserLog
+                        INSERT INTO UserLog
                         (UserMasterID,UserID,UserName,ActionType,PageName,RecordID,SerialNo,Description,LogDate,LogoutDate)
                         VALUES
                         (@UserMasterID, @UserID,@UserName,@ActionType,@PageName,@RecordID,@SerialNo,@Description,GETDATE(),NULL)";

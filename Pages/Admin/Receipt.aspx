@@ -104,6 +104,20 @@
             left: 3cm;
             width: 10cm;
         }
+        .additional-amount-title {
+            position: absolute;
+            top: 6.2cm;
+            left:3cm;
+            width:10cm
+        }
+        .additional-amount{
+            position: absolute;
+            top: 6.2cm;
+            right: 2.6cm;
+            text-align: right;
+            width: 3cm;
+
+        }
 
         .particular-line {
             position: absolute;
@@ -222,6 +236,8 @@
         <div class="address-line"></div>
         <div class="particulars-title">Particulars</div>
         <div class="particulars"><%: Model.Particular %></div>
+        <div class="additional-amount-title">Additional Amount</div>
+        <div class="additional-amount"><%:Model.AdditionalAmount %></div>
         <div class="particular-line"></div>
         <div class="voucher-no">Reg.No: <%: Model.RegisterNo %></div>
         <div class="voucher-date">Date: <%= DateTime.Now.ToString("dd-MMM-yyyy") %></div>

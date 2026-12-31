@@ -4,19 +4,19 @@
 
 <asp:Content ID="Content1" ContentPlaceHolderID="head" runat="server">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet" />
-        <style>
-    .table > :not(caption) > * > * {
-        border: 1px solid #dee2e6 !important;
-    }
+    <style>
+        .table > :not(caption) > * > * {
+            border: 1px solid #dee2e6 !important;
+        }
 
-    .table {
-        margin-bottom: 0;
-    }
+        .table {
+            margin-bottom: 0;
+        }
 
-    .card-body {
-        padding: 15px;
-    }
-</style>
+        .card-body {
+            padding: 15px;
+        }
+    </style>
 </asp:Content>
 
 <asp:Content ID="Content2" ContentPlaceHolderID="ContentPlaceHolder1" runat="server">
@@ -76,7 +76,7 @@
                             <asp:Button ID="btnAdvancedSearch" runat="server"
                                 Text="Advanced Search >>"
                                 CssClass="btn btn-dark w-100"
-                                OnClick="btnAdvancedSearch_Click"/>
+                                OnClick="btnAdvancedSearch_Click" />
                         </div>
 
                     </div>
@@ -84,10 +84,9 @@
 
                         <asp:GridView ID="gvAdvancedFilters" runat="server" AutoGenerateColumns="false"
                             CssClass="table table-bordered"
-                            OnRowDataBound="gvAdvancedFilters_RowDataBound">
+                            OnRowDataBound="gvAdvancedFilters_RowDataBound"
+                            OnRowCommand="gvAdvancedFilters_RowCommand">
                             <Columns>
-
-                                
                                 <asp:TemplateField HeaderText="Condition">
                                     <ItemTemplate>
                                         <asp:DropDownList ID="ddlCondition" runat="server" CssClass="form-control">
@@ -97,10 +96,10 @@
                                     </ItemTemplate>
                                 </asp:TemplateField>
 
-                              
                                 <asp:TemplateField HeaderText="Filter">
                                     <ItemTemplate>
-                                        <asp:DropDownList ID="ddlColumn" runat="server" CssClass="form-control">
+                                        <asp:DropDownList ID="ddlColumn" runat="server" CssClass="form-control"
+                                            onchange="advColumnChanged(this)">
                                             <asp:ListItem Value="SerialNo">Serial No</asp:ListItem>
                                             <asp:ListItem Value="RegisterNo">Register No</asp:ListItem>
                                             <asp:ListItem Value="DevoteeName">Devotee Name</asp:ListItem>
@@ -115,25 +114,32 @@
 
                                 <asp:TemplateField HeaderText="Value">
                                     <ItemTemplate>
-                                        <asp:TextBox ID="txtValue" runat="server" CssClass="form-control"></asp:TextBox>
+                                        <asp:TextBox ID="txtValue" runat="server" CssClass="form-control adv-value"></asp:TextBox>
                                     </ItemTemplate>
                                 </asp:TemplateField>
 
+                                <asp:TemplateField HeaderText="">
+                                    <ItemTemplate>
+                                        <asp:LinkButton ID="btnRemoveFilter" runat="server" CommandName="RemoveFilter"
+                                            CssClass="btn btn-sm btn-outline-danger" ToolTip="Remove row">
+                        <i class="bi bi-x-lg"></i>
+                                        </asp:LinkButton>
+                                    </ItemTemplate>
+                                </asp:TemplateField>
                             </Columns>
                         </asp:GridView>
 
-                        <div class="mt-2 text-end">
-                            <asp:Button ID="btnApplyAdvancedSearch" runat="server"
-                                Text="Apply Advanced Search"
-                                CssClass="btn btn-success"
-                                OnClick="btnApplyAdvancedSearch_Click"/>
+                        <div class="mt-2 d-flex justify-content-between align-items-center">
+                            <asp:Button ID="btnAddFilterRow" runat="server" Text="+ Add Row" CssClass="btn btn-outline-primary" OnClick="btnAddFilterRow_Click" />
 
-                            <asp:Button ID="btnClearAdvancedSearch" runat="server"
-                                Text="Clear Advanced Search"
-                                CssClass="btn btn-secondary"
-                                OnClick="btnClearAdvancedSearch_Click" />
+                            <div>
+                                <asp:Button ID="btnApplyAdvancedSearch" runat="server" Text="Apply Advanced Search" CssClass="btn btn-success me-2"
+                                    OnClick="btnApplyAdvancedSearch_Click" />
+
+                                <asp:Button ID="btnClearAdvancedSearch" runat="server" Text="Clear Advanced Search" CssClass="btn btn-secondary"
+                                    OnClick="btnClearAdvancedSearch_Click" />
+                            </div>
                         </div>
-
                     </asp:Panel>
 
                     <div class="row mb-3">
@@ -150,9 +156,9 @@
                                 OnClick="btnSetBulkDate_Click" />
                         </div>
                     </div>
-                   <asp:GridView ID="gvAbhishek" runat="server"
+                    <asp:GridView ID="gvAbhishek" runat="server"
                         DataKeyNames="SerialNo"
-                       OnRowDataBound="gvAbhishek_RowDataBound"
+                        OnRowDataBound="gvAbhishek_RowDataBound"
                         CssClass="table table-bordered table-striped text-center align-middle"
                         AutoGenerateColumns="false" AllowPaging="true" PageSize="50"
                         OnPageIndexChanging="gvAbhishek_PageIndexChanging"
@@ -211,15 +217,15 @@
     </div>
 
     <script type="text/javascript">
-    function toggleAll(source) {
-        var grid = document.getElementById('<%= gvAbhishek.ClientID %>');
-        var checkboxes = grid.querySelectorAll('input[type="checkbox"]');
+        function toggleAll(source) {
+            var grid = document.getElementById('<%= gvAbhishek.ClientID %>');
+            var checkboxes = grid.querySelectorAll('input[type="checkbox"]');
 
-        for (var i = 0; i < checkboxes.length; i++) {
-            if (checkboxes[i] != source) {
-                checkboxes[i].checked = source.checked;
+            for (var i = 0; i < checkboxes.length; i++) {
+                if (checkboxes[i] != source) {
+                    checkboxes[i].checked = source.checked;
+                }
             }
         }
-    }
     </script>
 </asp:Content>
