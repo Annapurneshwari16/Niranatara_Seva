@@ -72,11 +72,17 @@
                                 <%-- <div class="lab" style="top:538px">ದಿನಾಂಕ</div>
                                 <div class="box short" style="top:526px; height:54px; line-height:54px"><%#: Eval("IssueDate", "{0:dd-MM-yyyy}") %></div>--%>
 
-                                <div style="left: 536px; width: 346px; top: 474px; text-align: center; font-size: 21px; line-height: 34px">
+                                <!-- Sd and chairman signature block -->
+                                <div style="left: 536px; width: 346px; top: 440px; text-align: center; font-size: 21px; line-height: 34px">
+                                    -Sd-<br />
                                     ಚೇರಮನ್ಯರ್<br />
                                     ಶ್ರೀ ಸಿದ್ಧಾರೂಢ ಸ್ವಾಮಿಯವರ ಮಠ<br />
                                     ಟ್ರಸ್ಟ್ ಕಮೀಟಿ, ಹುಬ್ಬಳ್ಳಿ
                                 </div>
+
+                                <!-- Seal: must come after the text so it stamps over it -->
+                                <img src='<%# ResolveUrl("~/assets/images/Seal3.png") %>' alt=""
+                                    style="left: 742px; top: 415px; width: 130px; height: 130px; mix-blend-mode: multiply" />
 
                                 <div style="left: 0; top: 588px; width: 892px; height: 5px; background: #fff"></div>
                             </div>
