@@ -753,6 +753,7 @@
     <Content Include="Pages\Admin\Dashboard.aspx" />
     <Content Include="Pages\Admin\ExcelDataPreview.aspx" />
     <Content Include="Pages\Admin\Home.aspx" />
+    <Content Include="Pages\Admin\IDAbhishekPrint.aspx" />
     <Content Include="Pages\Admin\IDAnnaprasad.aspx" />
     <Content Include="Pages\Admin\IDAnnaprasadPrint.aspx" />
     <Content Include="Pages\Admin\ImportExcel.aspx" />
@@ -850,6 +851,13 @@
     </Compile>
     <Compile Include="Pages\Admin\Home.aspx.designer.cs">
       <DependentUpon>Home.aspx</DependentUpon>
+    </Compile>
+    <Compile Include="Pages\Admin\IDAbhishekPrint.aspx.cs">
+      <DependentUpon>IDAbhishekPrint.aspx</DependentUpon>
+      <SubType>ASPXCodeBehind</SubType>
+    </Compile>
+    <Compile Include="Pages\Admin\IDAbhishekPrint.aspx.designer.cs">
+      <DependentUpon>IDAbhishekPrint.aspx</DependentUpon>
     </Compile>
     <Compile Include="Pages\Admin\IDAnnaprasad.aspx.cs">
       <DependentUpon>IDAnnaprasad.aspx</DependentUpon>
