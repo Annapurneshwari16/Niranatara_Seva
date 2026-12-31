@@ -377,5 +377,27 @@ namespace SSMS.Pages.Admin
 
             BindGrid();
         }
+
+        protected void btnIDAbhishek_Click(object sender, EventArgs e)
+        {
+            var serialNos = new System.Collections.Generic.List<string>();
+
+            foreach (System.Web.UI.WebControls.GridViewRow row in gvAbhishek.Rows)
+            {
+                var chk = row.FindControl("chkSelect") as System.Web.UI.WebControls.CheckBox;
+
+                if (chk != null && chk.Checked)
+                    serialNos.Add(Convert.ToString(gvAbhishek.DataKeys[row.RowIndex].Value));
+            }
+
+            if (serialNos.Count == 0)
+            {
+                lblMessage.Text = "Please select at least one member.";
+                return;
+            }
+
+            Session["IDCardSerials"] = serialNos;
+            Response.Redirect("IDAbhishekPrint.aspx");
+        }
     }
 }

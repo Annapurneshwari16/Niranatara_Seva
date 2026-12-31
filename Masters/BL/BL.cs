@@ -1144,7 +1144,7 @@ namespace SSMS.Masters.BL
         //  ANNAPRASAD ID CARD (SevaType 2)
         // ---------------------------------------------------------
         // Pass either serialNo or registerNo. Returns null when not found.
-        public GC.IDCardGC GetAnnaprasadIdCard(string serialNo, string registerNo)
+        public GC.IDCardGC GetAnnaprasadIdCard(string serialNo, string registerNo, string sevaType = "2")
         {
             serialNo = (serialNo ?? "").Trim();
             registerNo = (registerNo ?? "").Trim();
@@ -1155,11 +1155,12 @@ namespace SSMS.Masters.BL
                     MemberID, DevoteeName, Address, City, District, State, Pincode,
                     RegisterNo, EntryDate
                 FROM SevaMemberDetails
-                WHERE SevaType = '2'
+                                WHERE SevaType = @SevaType
                   AND (SerialNo = @SerialNo OR RegisterNo = @RegisterNo)";
 
             DataTable dt = dl.ExecuteDataTable(query, new[]
             {
+                dl.Param("@SevaType", sevaType),
                 dl.Param("@SerialNo", serialNo == "" ? null : serialNo),
                 dl.Param("@RegisterNo", registerNo == "" ? null : registerNo)
             });
@@ -1197,6 +1198,21 @@ namespace SSMS.Masters.BL
 
             return cards;
         }
+
+        //  ABHISHEK ID CARD (SevaType 1)
+        public List<GC.IDCardGC> GetAbhishekIdCards(List<string> serialNos)
+        {
+            var cards = new List<GC.IDCardGC>();
+
+            foreach (string serialNo in serialNos)
+            {
+                GC.IDCardGC card = GetAnnaprasadIdCard(serialNo, null, "1");
+                if (card != null) cards.Add(card);
+            }
+
+            return cards;
+        }
+
         public DataTable GetDevoteeByMemberId(int memberId)
         {
             string query = @"
