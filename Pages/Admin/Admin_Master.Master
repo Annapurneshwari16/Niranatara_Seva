@@ -253,6 +253,11 @@
                                             <i class="fa-solid fa-clipboard-list"></i>ID Annaprasad
                                         </a>
                                     </li>
+                                    <li id="IDabhishekMenuItem">
+                                        <a href="IDAbhisheka.aspx">
+                                            <i class="fa-solid fa-clipboard-list"></i>ID Abhisheka
+                                        </a>
+                                    </li>
                                     <li id="ScanDevoteeMenuItem">
                                         <a href="ScanDevotee.aspx">
                                             <i class="fa-solid fa-clipboard-list"></i>ScanDevotee

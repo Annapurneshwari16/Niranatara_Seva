@@ -1212,7 +1212,10 @@ namespace SSMS.Masters.BL
 
             return cards;
         }
-
+        public GC.IDCardGC GetAbhishekIdCard(string serialNo, string registerNo)
+        {
+            return GetAnnaprasadIdCard(serialNo, registerNo, "1");
+        }
         public DataTable GetDevoteeByMemberId(int memberId)
         {
             string query = @"

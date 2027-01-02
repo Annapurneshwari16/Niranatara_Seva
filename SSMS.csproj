@@ -754,6 +754,7 @@
     <Content Include="Pages\Admin\Dashboard.aspx" />
     <Content Include="Pages\Admin\ExcelDataPreview.aspx" />
     <Content Include="Pages\Admin\Home.aspx" />
+    <Content Include="Pages\Admin\IDAbhisheka.aspx" />
     <Content Include="Pages\Admin\IDAbhishekPrint.aspx" />
     <Content Include="Pages\Admin\IDAnnaprasad.aspx" />
     <Content Include="Pages\Admin\IDAnnaprasadPrint.aspx" />
@@ -852,6 +853,13 @@
     </Compile>
     <Compile Include="Pages\Admin\Home.aspx.designer.cs">
       <DependentUpon>Home.aspx</DependentUpon>
+    </Compile>
+    <Compile Include="Pages\Admin\IDAbhisheka.aspx.cs">
+      <DependentUpon>IDAbhisheka.aspx</DependentUpon>
+      <SubType>ASPXCodeBehind</SubType>
+    </Compile>
+    <Compile Include="Pages\Admin\IDAbhisheka.aspx.designer.cs">
+      <DependentUpon>IDAbhisheka.aspx</DependentUpon>
     </Compile>
     <Compile Include="Pages\Admin\IDAbhishekPrint.aspx.cs">
       <DependentUpon>IDAbhishekPrint.aspx</DependentUpon>
