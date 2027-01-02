@@ -1,5 +1,8 @@
-﻿using System;
-using SSMS.Masters.GC;
+﻿using SSMS.Masters.GC;
+using System;
+using System.Text;
+using ZXing;
+using ZXing.OneD;
 
 namespace SSMS.Pages.Admin
 {
@@ -28,14 +31,35 @@ namespace SSMS.Pages.Admin
                 ? "No Annaprasad record found. Check the number and try again."
                 : "";
 
-            // A null card clears the previous devotee's details
-            card = card ?? new IDCardGC();
+            // One sheet containing one card; null clears the previous card
+            rptSheets.DataSource = card == null ? null : new[] { new[] { card } };
+            rptSheets.DataBind();
+        }
 
-            lblName.Text = Server.HtmlEncode(card.DevoteeName);
-            lblAddress.Text = Server.HtmlEncode(card.FullAddress);
-            lblRegisterNo.Text = Server.HtmlEncode(card.RegisterNo);
-            lblSevaDate.Text = card.SevaDate.HasValue ? card.SevaDate.Value.ToString("dd-MM-yyyy") : "";
-            lblIssueDate.Text = card.IssueDate.HasValue ? card.IssueDate.Value.ToString("dd-MM-yyyy") : "";
+        protected string BarcodeSvg(object memberId)
+        {
+            string id = Convert.ToString(memberId).Trim();
+            if (id == "") return "";
+
+            // The matrix already has equal white margins on the left and right
+            var matrix = new Code128Writer().encode(id, BarcodeFormat.CODE_128, 0, 1);
+
+            var svg = new StringBuilder();
+            svg.AppendFormat(
+                "<svg xmlns='http://www.w3.org/2000/svg' width='100%' height='50' viewBox='0 0 {0} 1' " +
+               "preserveAspectRatio='none' shape-rendering='crispEdges' style='display:block; margin-top:4px'>",
+                matrix.Width);
+
+            for (int x = 0; x < matrix.Width; x++)
+            {
+                if (matrix[x, 0])
+                    svg.AppendFormat("<rect x='{0}' y='0' width='1' height='1' fill='#000'/>", x);
+            }
+
+            svg.Append("</svg>");
+
+
+            return svg.ToString();
         }
     }
 }
